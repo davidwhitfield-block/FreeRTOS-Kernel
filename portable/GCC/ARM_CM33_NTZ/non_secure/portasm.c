@@ -36,6 +36,10 @@
 /* Portasm includes. */
 #include "portasm.h"
 
+#if defined(USE_SYSVIEW) && (USE_SYSVIEW == 1) && defined(EMBEDDED_BUILD)
+#include "rtos_sysview.h"
+#endif
+
 /* MPU_WRAPPERS_INCLUDED_FROM_API_FILE is needed to be defined only for the
  * header files. */
 #undef MPU_WRAPPERS_INCLUDED_FROM_API_FILE
@@ -266,6 +270,15 @@ void vClearInterruptMask( __attribute__( ( unused ) ) uint32_t ulMask ) /* __att
             "                                                 \n"
             " ldr r2, pxCurrentTCBConst                       \n" /* Read the location of pxCurrentTCB i.e. &( pxCurrentTCB ). */
             " ldr r0, [r2]                                    \n" /* r0 = pxCurrentTCB. */
+            /* Wallet patch: bail out if PendSV is pended before
+             * vTaskStartScheduler() has initialized pxCurrentTCB *or* PSP.
+             * (cbz range is ±126 bytes, too short to reach the end label,
+             * so use cmp+beq which is ±1 MB.) */
+            " cmp r0, #0                                      \n"
+            " beq pendsv_skip                                 \n"
+            " mrs r1, psp                                     \n"
+            " cmp r1, #0                                      \n"
+            " beq pendsv_skip                                 \n"
             " ldr r1, [r0]                                    \n" /* r1 = Location in TCB where the context should be saved. */
             " mrs r2, psp                                     \n" /* r2 = PSP. */
             "                                                 \n"
@@ -365,6 +378,7 @@ void vClearInterruptMask( __attribute__( ( unused ) ) uint32_t ulMask ) /* __att
             "                                                 \n"
             " restore_context_done:                           \n"
             "    str r1, [r0]                                 \n" /* Save the location where the context should be saved next as the first member of TCB. */
+            " pendsv_skip:                                    \n"
             "    bx lr                                        \n"
             "                                                 \n"
             " .align 4                                        \n"

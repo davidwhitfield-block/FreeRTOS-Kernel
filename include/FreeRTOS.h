@@ -628,6 +628,42 @@
     #define traceBLOCKING_ON_QUEUE_SEND( pxQueue )
 #endif
 
+#ifndef traceQUEUE_UNBLOCK_RECEIVER
+
+/* A task blocked waiting to receive from pxQueue is being readied. */
+    #define traceQUEUE_UNBLOCK_RECEIVER( pxQueue, xTaskToUnblock, xFromISR )
+#endif
+
+#ifndef traceQUEUE_UNBLOCK_SENDER
+
+/* A task blocked waiting to send to pxQueue is being readied. */
+    #define traceQUEUE_UNBLOCK_SENDER( pxQueue, xTaskToUnblock, xFromISR )
+#endif
+
+#ifndef traceSEMAPHORE_BLOCKING_ON_TAKE
+
+/* A task is about to block taking a semaphore. */
+    #define traceSEMAPHORE_BLOCKING_ON_TAKE( pxQueue, xTicksToWait )
+#endif
+
+#ifndef traceSEMAPHORE_UNBLOCK_RECEIVER
+
+/* A task blocked waiting to take a semaphore is being readied. */
+    #define traceSEMAPHORE_UNBLOCK_RECEIVER( pxQueue, xTaskToUnblock, xFromISR )
+#endif
+
+#ifndef traceMUTEX_BLOCKING_ON_LOCK
+
+/* A task is about to block locking a mutex. */
+    #define traceMUTEX_BLOCKING_ON_LOCK( pxQueue, xTicksToWait )
+#endif
+
+#ifndef traceMUTEX_UNBLOCK_RECEIVER
+
+/* A task blocked waiting to lock a mutex is being readied. */
+    #define traceMUTEX_UNBLOCK_RECEIVER( pxQueue, xTaskToUnblock, xFromISR )
+#endif
+
 #ifndef configCHECK_FOR_STACK_OVERFLOW
     #define configCHECK_FOR_STACK_OVERFLOW    0
 #endif

@@ -295,6 +295,45 @@ static void prvInitialiseNewQueue( const UBaseType_t uxQueueLength,
             ( pxQueue )->cRxLock = ( int8_t ) ( ( cRxLock ) + ( int8_t ) 1 ); \
         }                                                                     \
     } while( 0 )
+
+/*
+ * Emit clearer semaphore/mutex-specific wait and wake records in addition to
+ * the generic queue traces so post->pend relationships are obvious in the
+ * host trace.
+ */
+#define prvTraceBlockingOnReceive( pxQueue, xTicksToWait_ )                       \
+    do {                                                                          \
+        traceBLOCKING_ON_QUEUE_RECEIVE( pxQueue );                                \
+        if( ( pxQueue )->uxItemSize == queueSEMAPHORE_QUEUE_ITEM_LENGTH )         \
+        {                                                                         \
+            if( ( pxQueue )->uxQueueType == queueQUEUE_IS_MUTEX )                 \
+            {                                                                     \
+                traceMUTEX_BLOCKING_ON_LOCK( pxQueue, xTicksToWait_ );            \
+            }                                                                     \
+            else                                                                  \
+            {                                                                     \
+                traceSEMAPHORE_BLOCKING_ON_TAKE( pxQueue, xTicksToWait_ );        \
+            }                                                                     \
+        }                                                                         \
+    } while( 0 )
+
+#define prvTraceUnblockReceiver( pxQueue, xFromISR_ )                                                \
+    do {                                                                                              \
+        TaskHandle_t xTaskToUnblock_ =                                                               \
+            ( TaskHandle_t ) listGET_OWNER_OF_HEAD_ENTRY( &( pxQueue )->xTasksWaitingToReceive );     \
+        traceQUEUE_UNBLOCK_RECEIVER( pxQueue, xTaskToUnblock_, xFromISR_ );                           \
+        if( ( pxQueue )->uxItemSize == queueSEMAPHORE_QUEUE_ITEM_LENGTH )                             \
+        {                                                                                             \
+            if( ( pxQueue )->uxQueueType == queueQUEUE_IS_MUTEX )                                     \
+            {                                                                                         \
+                traceMUTEX_UNBLOCK_RECEIVER( pxQueue, xTaskToUnblock_, xFromISR_ );                  \
+            }                                                                                         \
+            else                                                                                      \
+            {                                                                                         \
+                traceSEMAPHORE_UNBLOCK_RECEIVER( pxQueue, xTaskToUnblock_, xFromISR_ );              \
+            }                                                                                         \
+        }                                                                                             \
+    } while( 0 )
 /*-----------------------------------------------------------*/
 
 BaseType_t xQueueGenericReset( QueueHandle_t xQueue,
@@ -330,6 +369,9 @@ BaseType_t xQueueGenericReset( QueueHandle_t xQueue,
                  * it will be possible to write to it. */
                 if( listLIST_IS_EMPTY( &( pxQueue->xTasksWaitingToSend ) ) == pdFALSE )
                 {
+                    traceQUEUE_UNBLOCK_SENDER( pxQueue,
+                                               ( TaskHandle_t ) listGET_OWNER_OF_HEAD_ENTRY( &( pxQueue->xTasksWaitingToSend ) ),
+                                               0u );
                     if( xTaskRemoveFromEventList( &( pxQueue->xTasksWaitingToSend ) ) != pdFALSE )
                     {
                         queueYIELD_IF_USING_PREEMPTION();
@@ -1001,6 +1043,7 @@ BaseType_t xQueueGenericSend( QueueHandle_t xQueue,
                          * queue then unblock it now. */
                         if( listLIST_IS_EMPTY( &( pxQueue->xTasksWaitingToReceive ) ) == pdFALSE )
                         {
+                            prvTraceUnblockReceiver( pxQueue, 0u );
                             if( xTaskRemoveFromEventList( &( pxQueue->xTasksWaitingToReceive ) ) != pdFALSE )
                             {
                                 /* The unblocked task has a priority higher than
@@ -1036,6 +1079,7 @@ BaseType_t xQueueGenericSend( QueueHandle_t xQueue,
                      * queue then unblock it now. */
                     if( listLIST_IS_EMPTY( &( pxQueue->xTasksWaitingToReceive ) ) == pdFALSE )
                     {
+                        prvTraceUnblockReceiver( pxQueue, 0u );
                         if( xTaskRemoveFromEventList( &( pxQueue->xTasksWaitingToReceive ) ) != pdFALSE )
                         {
                             /* The unblocked task has a priority higher than
@@ -1244,6 +1288,7 @@ BaseType_t xQueueGenericSendFromISR( QueueHandle_t xQueue,
                     {
                         if( listLIST_IS_EMPTY( &( pxQueue->xTasksWaitingToReceive ) ) == pdFALSE )
                         {
+                            prvTraceUnblockReceiver( pxQueue, 1u );
                             if( xTaskRemoveFromEventList( &( pxQueue->xTasksWaitingToReceive ) ) != pdFALSE )
                             {
                                 /* The task waiting has a higher priority so
@@ -1272,6 +1317,7 @@ BaseType_t xQueueGenericSendFromISR( QueueHandle_t xQueue,
                 {
                     if( listLIST_IS_EMPTY( &( pxQueue->xTasksWaitingToReceive ) ) == pdFALSE )
                     {
+                        prvTraceUnblockReceiver( pxQueue, 1u );
                         if( xTaskRemoveFromEventList( &( pxQueue->xTasksWaitingToReceive ) ) != pdFALSE )
                         {
                             /* The task waiting has a higher priority so record that a
@@ -1417,6 +1463,7 @@ BaseType_t xQueueGiveFromISR( QueueHandle_t xQueue,
                     {
                         if( listLIST_IS_EMPTY( &( pxQueue->xTasksWaitingToReceive ) ) == pdFALSE )
                         {
+                            prvTraceUnblockReceiver( pxQueue, 1u );
                             if( xTaskRemoveFromEventList( &( pxQueue->xTasksWaitingToReceive ) ) != pdFALSE )
                             {
                                 /* The task waiting has a higher priority so
@@ -1445,6 +1492,7 @@ BaseType_t xQueueGiveFromISR( QueueHandle_t xQueue,
                 {
                     if( listLIST_IS_EMPTY( &( pxQueue->xTasksWaitingToReceive ) ) == pdFALSE )
                     {
+                        prvTraceUnblockReceiver( pxQueue, 1u );
                         if( xTaskRemoveFromEventList( &( pxQueue->xTasksWaitingToReceive ) ) != pdFALSE )
                         {
                             /* The task waiting has a higher priority so record that a
@@ -1540,6 +1588,9 @@ BaseType_t xQueueReceive( QueueHandle_t xQueue,
                  * task. */
                 if( listLIST_IS_EMPTY( &( pxQueue->xTasksWaitingToSend ) ) == pdFALSE )
                 {
+                    traceQUEUE_UNBLOCK_SENDER( pxQueue,
+                                               ( TaskHandle_t ) listGET_OWNER_OF_HEAD_ENTRY( &( pxQueue->xTasksWaitingToSend ) ),
+                                               0u );
                     if( xTaskRemoveFromEventList( &( pxQueue->xTasksWaitingToSend ) ) != pdFALSE )
                     {
                         queueYIELD_IF_USING_PREEMPTION();
@@ -1602,7 +1653,7 @@ BaseType_t xQueueReceive( QueueHandle_t xQueue,
              * the task on the list of tasks waiting to receive from the queue. */
             if( prvIsQueueEmpty( pxQueue ) != pdFALSE )
             {
-                traceBLOCKING_ON_QUEUE_RECEIVE( pxQueue );
+                prvTraceBlockingOnReceive( pxQueue, xTicksToWait );
                 vTaskPlaceOnEventList( &( pxQueue->xTasksWaitingToReceive ), xTicksToWait );
                 prvUnlockQueue( pxQueue );
 
@@ -1713,6 +1764,9 @@ BaseType_t xQueueSemaphoreTake( QueueHandle_t xQueue,
                  * semaphore, and if so, unblock the highest priority such task. */
                 if( listLIST_IS_EMPTY( &( pxQueue->xTasksWaitingToSend ) ) == pdFALSE )
                 {
+                    traceQUEUE_UNBLOCK_SENDER( pxQueue,
+                                               ( TaskHandle_t ) listGET_OWNER_OF_HEAD_ENTRY( &( pxQueue->xTasksWaitingToSend ) ),
+                                               0u );
                     if( xTaskRemoveFromEventList( &( pxQueue->xTasksWaitingToSend ) ) != pdFALSE )
                     {
                         queueYIELD_IF_USING_PREEMPTION();
@@ -1777,7 +1831,7 @@ BaseType_t xQueueSemaphoreTake( QueueHandle_t xQueue,
              * queue being empty is equivalent to the semaphore count being 0. */
             if( prvIsQueueEmpty( pxQueue ) != pdFALSE )
             {
-                traceBLOCKING_ON_QUEUE_RECEIVE( pxQueue );
+                prvTraceBlockingOnReceive( pxQueue, xTicksToWait );
 
                 #if ( configUSE_MUTEXES == 1 )
                 {
@@ -1919,6 +1973,7 @@ BaseType_t xQueuePeek( QueueHandle_t xQueue,
                  * any other tasks waiting for the data. */
                 if( listLIST_IS_EMPTY( &( pxQueue->xTasksWaitingToReceive ) ) == pdFALSE )
                 {
+                    prvTraceUnblockReceiver( pxQueue, 0u );
                     if( xTaskRemoveFromEventList( &( pxQueue->xTasksWaitingToReceive ) ) != pdFALSE )
                     {
                         /* The task waiting has a higher priority than this task. */
@@ -2078,6 +2133,9 @@ BaseType_t xQueueReceiveFromISR( QueueHandle_t xQueue,
             {
                 if( listLIST_IS_EMPTY( &( pxQueue->xTasksWaitingToSend ) ) == pdFALSE )
                 {
+                    traceQUEUE_UNBLOCK_SENDER( pxQueue,
+                                               ( TaskHandle_t ) listGET_OWNER_OF_HEAD_ENTRY( &( pxQueue->xTasksWaitingToSend ) ),
+                                               1u );
                     if( xTaskRemoveFromEventList( &( pxQueue->xTasksWaitingToSend ) ) != pdFALSE )
                     {
                         /* The task waiting has a higher priority than us so
@@ -2520,6 +2578,7 @@ static void prvUnlockQueue( Queue_t * const pxQueue )
                      * suspended. */
                     if( listLIST_IS_EMPTY( &( pxQueue->xTasksWaitingToReceive ) ) == pdFALSE )
                     {
+                        prvTraceUnblockReceiver( pxQueue, 0u );
                         if( xTaskRemoveFromEventList( &( pxQueue->xTasksWaitingToReceive ) ) != pdFALSE )
                         {
                             /* The task waiting has a higher priority so record that a
@@ -2543,6 +2602,7 @@ static void prvUnlockQueue( Queue_t * const pxQueue )
                  * the pending ready list as the scheduler is still suspended. */
                 if( listLIST_IS_EMPTY( &( pxQueue->xTasksWaitingToReceive ) ) == pdFALSE )
                 {
+                    prvTraceUnblockReceiver( pxQueue, 0u );
                     if( xTaskRemoveFromEventList( &( pxQueue->xTasksWaitingToReceive ) ) != pdFALSE )
                     {
                         /* The task waiting has a higher priority so record that
@@ -2577,6 +2637,9 @@ static void prvUnlockQueue( Queue_t * const pxQueue )
         {
             if( listLIST_IS_EMPTY( &( pxQueue->xTasksWaitingToSend ) ) == pdFALSE )
             {
+                traceQUEUE_UNBLOCK_SENDER( pxQueue,
+                                           ( TaskHandle_t ) listGET_OWNER_OF_HEAD_ENTRY( &( pxQueue->xTasksWaitingToSend ) ),
+                                           0u );
                 if( xTaskRemoveFromEventList( &( pxQueue->xTasksWaitingToSend ) ) != pdFALSE )
                 {
                     vTaskMissedYield();
@@ -3145,6 +3208,7 @@ BaseType_t xQueueIsQueueFullFromISR( const QueueHandle_t xQueue )
         if( pxQueue->uxMessagesWaiting == ( UBaseType_t ) 0U )
         {
             /* There is nothing in the queue, block for the specified period. */
+            prvTraceBlockingOnReceive( pxQueue, xTicksToWait );
             vTaskPlaceOnEventListRestricted( &( pxQueue->xTasksWaitingToReceive ), xTicksToWait, xWaitIndefinitely );
         }
         else
@@ -3322,6 +3386,7 @@ BaseType_t xQueueIsQueueFullFromISR( const QueueHandle_t xQueue )
             {
                 if( listLIST_IS_EMPTY( &( pxQueueSetContainer->xTasksWaitingToReceive ) ) == pdFALSE )
                 {
+                    prvTraceUnblockReceiver( pxQueueSetContainer, pdFALSE );
                     if( xTaskRemoveFromEventList( &( pxQueueSetContainer->xTasksWaitingToReceive ) ) != pdFALSE )
                     {
                         /* The task waiting has a higher priority. */
